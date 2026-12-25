@@ -321,28 +321,24 @@
       90% { transform: translate(-1px, -1px); }
       100% { transform: translate(0, 0); }
     }
+
+    #friendsBox { position:absolute; top:16px; right:16px; width:340px; max-height:55vh; overflow-y:auto; box-sizing:border-box; padding:14px; background:rgba(0,0,0,.92); border:4px solid cyan; border-radius:10px; font-size:8px; line-height:1.6; z-index:2; }
+    .fr-row { display:flex; align-items:center; gap:6px; margin:10px 0; text-align:left; }
+    .fr-row span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    #friendInput { flex:1; min-width:0; font-family:'Press Start 2P'; font-size:9px; padding:10px; background:#000; color:#fff; border:2px solid #333; }
+    #friendsBox .pixel-btn { width:auto; flex-shrink:0; padding:10px; }
+    .menu-buttons #friendsBtn, #friendsClose { display:none; }
+    @media (max-width:900px) {
+      #friendsBox { display:none; position:fixed; top:50%; left:50%; right:auto; transform:translate(-50%,-50%); width:min(94vw,360px); max-height:80vh; }
+      #friendsBox.open { display:block; }
+      .menu-buttons #friendsBtn { display:block; grid-column:1 / -1; }
+      #friendsClose { display:inline-block; margin-top:10px; }
+    }
+    #mmBar { display:none; position:fixed; top:8px; left:50%; transform:translateX(-50%); z-index:2500; background:#111; border:3px solid gold; border-radius:10px; padding:10px 14px; font-size:9px; white-space:nowrap; }
+    #mmBar button, #micBtn { font-family:'Press Start 2P'; font-size:8px; cursor:pointer; background:#b55220; color:#fff; border:2px solid #fff; border-radius:8px; padding:7px; }
+    #micBtn { display:none; position:fixed; right:12px; bottom:56px; z-index:12; padding:12px; }
+    #micBtn.on { background:#1a8f3c; }
   </style>
-  <style>
-#board{position:fixed!important;inset:0!important;margin:auto!important;width:100vw!important;height:100vh!important;height:100dvh!important;max-width:100%;object-fit:contain;touch-action:none}
-#scoreboard,#skinsTabContent,#raceTabContent{box-sizing:border-box;width:min(388px,94vw);max-height:80dvh;overflow:auto}
-.auth-card{box-sizing:border-box;width:min(408px,94vw)!important;max-height:96dvh;overflow-x:hidden;overflow-y:auto;padding:clamp(20px,7vw,40px)!important;text-align:center}
-.auth-card h2{font-size:min(18px,4.6vw)!important}
-.auth-card .pixel-btn{box-sizing:border-box;width:100%;max-width:260px}
-#customAlert{width:max-content;max-width:86vw;line-height:1.6;text-align:center}
-#menuBird{animation:float 1.8s ease-in-out infinite alternate}
-@keyframes float{from{translate:0 -10px;rotate:-4deg}to{translate:0 10px;rotate:4deg}}
-#friends,#invite{font:8px/1.6 'Press Start 2P',monospace;color:#fff;background:#222;border:3px solid gold;box-sizing:border-box}
-#friends{display:none;position:fixed;left:6px;top:64px;width:min(44vw,230px);max-height:34dvh;overflow:auto;padding:8px;z-index:20}
-#friends div{display:flex;align-items:center;gap:5px;margin-top:6px;overflow-wrap:anywhere}
-#friends span{flex:1;min-width:0}
-#friends i{width:8px;height:8px;border-radius:50%;background:#888;flex:none}
-#friends i.on{background:#3e3}
-#friends input{width:100%;min-width:0;font:inherit;font-size:16px;padding:3px}
-#friends button,#invite button{font:inherit;padding:6px 8px;cursor:pointer}
-#invite{display:none;position:fixed;top:8px;left:50%;translate:-50%;width:min(94vw,420px);padding:12px;text-align:center;z-index:2900}
-#invite button{margin:10px 6px 0;background:#3c3;border:0}
-#invite button+button{background:#f65;}
-</style>
 </head>
 <body>
 
@@ -354,8 +350,8 @@
   <div id="authContainer">
     <div class="auth-card">
       <h2 id="authTitle">FLAPPY LOGIN</h2>
-      <input type="text" id="usernameInput" placeholder="USERNAME">
-      <input type="password" id="passwordInput" placeholder="PASSWORD">
+      <input type="text" id="usernameInput" autocomplete="off" placeholder="USERNAME">
+      <input type="password" id="passwordInput" autocomplete="new-password" placeholder="PASSWORD">
       <select id="genderInput" style="display: none;">
         <option value="male">MALE 👨</option>
         <option value="female">FEMALE 👩</option>
@@ -385,12 +381,27 @@
       <button class="pixel-btn" onclick="switchTab('race')">MULTIPLAYER</button>
       <button class="pixel-btn" onclick="switchTab('skins')">SKINS</button>
       <button class="pixel-btn" onclick="switchTab('scoreboard')">LEADERBOARD</button>
+      <button class="pixel-btn" id="friendsBtn" onclick="toggleFriends()">FRIENDS</button>
+    </div>
+    <div id="friendsBox">
+      <h3 style="font-size:12px; color:gold;">FRIENDS</h3>
+      <div class="fr-row">
+        <input type="text" id="friendInput" autocomplete="off" maxlength="30" placeholder="PLAYER NAME">
+        <button class="pixel-btn" onclick="sendFriendRequest()">ADD</button>
+      </div>
+      <button class="pixel-btn" id="appsBtn" onclick="toggleApps()">APPLICATIONS (0)</button>
+      <div id="appsList" style="display:none;"></div>
+      <div id="friendList"></div>
+      <button class="pixel-btn" id="friendsClose" onclick="toggleFriends()">CLOSE</button>
     </div>
   </div>
 
   <div id="resultScreen"><div id="resultText"></div><div id="resultHint"></div></div>
 
   <canvas id="board"></canvas>
+  <div id="mmBar"><span id="mmText"></span> <button onclick="cancelMatch()">CANCEL</button></div>
+  <button id="micBtn" onclick="toggleMic()">MIC OFF</button>
+  <audio id="voiceAudio" autoplay></audio>
 
   <div id="gameContainer">
     <button id="pauseBtn">Pause</button>
@@ -430,8 +441,9 @@
   <div id="raceTabContent">
     <h3 style="font-size: 14px; color: gold;">ONLINE RACE</h3>
     <div id="raceJoin">
+      <button class="pixel-btn" onclick="playOnline()" style="margin-bottom:20px;">PLAY ONLINE</button>
       <button class="pixel-btn" onclick="createRoom()">CREATE ROOM</button>
-      <input type="text" id="roomInput" inputmode="numeric" maxlength="4" placeholder="ROOM CODE">
+      <input type="text" id="roomInput" autocomplete="off" inputmode="numeric" maxlength="4" placeholder="ROOM CODE">
       <button class="pixel-btn" onclick="joinRoom()">JOIN ROOM</button>
       <button class="pixel-btn" onclick="startDuo()" style="margin-top: 25px;">2 PLAYERS, 1 KEYBOARD</button>
       <p style="font-size: 7px;">PLAYER 1: W &nbsp; PLAYER 2: UP ARROW</p>
@@ -675,6 +687,8 @@ async function processAuth() {
         displayElem.style.visibility = "visible";
         document.getElementById("authContainer").style.display = "none";
         switchTab("menu");
+        document.querySelectorAll("input").forEach(i => i.value = "");
+        startFriends();
         fancyAlert("WELCOME " + u.toUpperCase(), 'success');
       }
     }
@@ -702,6 +716,7 @@ window.onload = function() {
   document.getElementById("skinsTab").onclick = () => switchTab("skins");
 
   document.addEventListener("keydown", function(e) {
+    if (e.target.tagName === "INPUT") return;
     if (e.code === "KeyM") {
         togglePause();
     } else {
@@ -837,7 +852,7 @@ function placePipes() {
 }
 
 function moveBird(e) {
-  if (e.target && e.target.id === "backBtn") return;
+  if (e.target && e.target.closest && e.target.closest("button, input")) return;
   if (race.active) { raceFlap(e); return; }
   if (duo.active) { duoKey(e); return; }
   if (document.getElementById("board").style.display === "none") return;
@@ -992,6 +1007,8 @@ function switchTab(tab) {
   if (race.active && tab !== "game") { fancyAlert("FINISH THE RACE FIRST!"); return; }
   if (duo.active) { duo.active = false; bgm.pause(); restartGame(); }
   hideResult();
+  if (mm.active && tab !== "race" && tab !== "game") cancelMatch();
+  document.getElementById("friendsBox").classList.remove("open");
   const onMenu = tab === "menu";
   document.getElementById("mainMenu").style.display = onMenu ? "block" : "none";
   const backBtn = document.getElementById("backBtn");
@@ -1068,39 +1085,56 @@ function connectRace() {
   return true;
 }
 
+let roomBusy = false; // blocks double taps
+
 async function createRoom() {
-  if (!connectRace()) return;
+  if (roomBusy || race.room || !connectRace()) return false;
+  roomBusy = true;
   try {
-    race.code = String(Math.floor(1000 + Math.random() * 9000));
-    const res = await roomRef().transaction(room => room ? undefined :
-      { host: race.me, status: "waiting", players: { [race.me]: newPlayer() } });
-    if (!res.committed) { race.code = null; fancyAlert("TRY AGAIN!"); return; }
-    roomRef().onDisconnect().remove();
-    watchRoom();
-  } catch (err) { console.error(err); race.code = null; fancyAlert("ROOM ERROR!"); }
+    for (let i = 0; i < 5; i++) {
+      const code = String(Math.floor(1000 + Math.random() * 9000));
+      const res = await rtdb.ref("rooms/" + code).transaction(room => room ? undefined :
+        { host: race.me, status: "waiting", players: { [race.me]: newPlayer() } });
+      if (!res.committed) continue;
+      race.code = code;
+      roomRef().onDisconnect().remove();
+      watchRoom();
+      return true;
+    }
+    fancyAlert("TRY AGAIN!");
+  } catch (err) { console.error(err); fancyAlert("ROOM ERROR!"); }
+  finally { roomBusy = false; }
+  return false;
 }
 
-async function joinRoom() {
-  const code = document.getElementById("roomInput").value.trim();
-  if (!/^\d{4}$/.test(code)) { fancyAlert("ENTER 4 DIGITS!"); return; }
-  if (!connectRace()) return;
+async function joinRoom(autoCode) {
+  const code = autoCode || document.getElementById("roomInput").value.trim();
+  if (!/^\d{4}$/.test(code)) { fancyAlert("ENTER 4 DIGITS!"); return false; }
+  if (roomBusy || race.room || !connectRace()) return false;
+  roomBusy = true;
   try {
-    race.code = code;
-    const room = (await roomRef().once("value")).val();
-    let problem = !room || !room.players ? "ROOM NOT FOUND!" : room.status !== "waiting" ? "RACE ALREADY ON!" : "";
+    const ref = rtdb.ref("rooms/" + code);
+    const room = (await ref.once("value")).val();
+    let problem = !room || !room.players || !room.players[room.host] ? "ROOM NOT FOUND!"
+      : room.host === race.me ? "USE ANOTHER ACCOUNT!"
+      : room.status !== "waiting" ? "RACE ALREADY ON!" : "";
     if (!problem) {
-      const res = await roomRef().child("players").transaction(players => {
+      const res = await ref.child("players").transaction(players => {
         if (!players) return players;
-        if (players[race.me] || Object.keys(players).length >= 10) return;
+        // already inside (earlier tap or lost connection) counts as joined
+        if (!players[race.me] && Object.keys(players).length >= 2) return;
         players[race.me] = newPlayer();
         return players;
       });
       if (!res.committed || !res.snapshot.val()) problem = "ROOM IS FULL!";
     }
-    if (problem) { race.code = null; fancyAlert(problem); return; }
+    if (problem) { if (!autoCode) fancyAlert(problem); return false; }
+    race.code = code;
     myRef().onDisconnect().remove();
     watchRoom();
-  } catch (err) { console.error(err); race.code = null; fancyAlert("ROOM ERROR!"); }
+    return true;
+  } catch (err) { console.error(err); fancyAlert("ROOM ERROR!"); return false; }
+  finally { roomBusy = false; }
 }
 
 function watchRoom() {
@@ -1115,6 +1149,17 @@ function watchRoom() {
     if (room.status === "playing" && room.startAt !== race.lastStart) beginRace(room);
     if (race.active) readOpponent(room);
     renderLobby();
+    const full = Object.keys(room.players).length === 2;
+    if (full) startVoice(); else stopVoice(room.host === race.me);
+    if (mm.active && full) {
+      const hosting = room.host === race.me;
+      stopSearch();
+      fancyAlert("PLAYER FOUND!", "success");
+      const code = race.code;
+      if (hosting) setTimeout(() => {
+        if (race.code === code && race.room && Object.keys(race.room.players).length === 2 && race.room.status === "waiting") startRace();
+      }, 2000);
+    }
   });
 }
 
@@ -1122,6 +1167,7 @@ function leaveRoom() {
   const wasRacing = race.active;
   const code = race.code, isHost = race.room && race.room.host === race.me;
   race.code = race.room = null;
+  stopVoice(isHost);
   race.active = false;
   bgm.pause();
   document.getElementById("pauseBtn").textContent = "Pause";
@@ -1146,6 +1192,7 @@ function renderLobby() {
   const inRoom = !!race.room;
   document.getElementById("raceJoin").style.display = inRoom ? "none" : "block";
   document.getElementById("raceLobby").style.display = inRoom ? "block" : "none";
+  document.getElementById("micBtn").style.display = inRoom ? "block" : "none";
   if (!inRoom) return;
   const players = Object.values(race.room.players);
   const isHost = race.room.host === race.me;
@@ -1154,9 +1201,9 @@ function renderLobby() {
     const skin = skinKeys[p.skin] || "default";
     return `<div class="lb-row"><img class="lb-skin" data-skin="${skin}" src="${preloadedImages[skin + "Open"].src}" alt=""><span class="lb-name">${escapeHtml(p.name).toUpperCase()}</span></div>`;
   }).join("");
-  document.getElementById("startRaceBtn").style.display = isHost && players.length >= 2 ? "inline-block" : "none";
+  document.getElementById("startRaceBtn").style.display = isHost && players.length === 2 ? "inline-block" : "none";
   document.getElementById("raceStatus").textContent =
-    players.length < 2 ? "WAITING FOR PLAYERS..." : isHost ? players.length + "/10 READY!" : "WAITING FOR HOST...";
+    players.length < 2 ? "WAITING FOR FRIEND..." : isHost ? "READY!" : "WAITING FOR HOST...";
 }
 
 function startRace() {
@@ -1332,6 +1379,216 @@ function raceFrame() {
   else if (opp && !opp.alive) raceText("YOU WIN! KEEP FLYING", boardHeight - 80, 12);
 }
 
+// ===== MATCHMAKING =====
+const mm = { active: false, timer: null, ref: null };
+
+function stopSearch() {
+  mm.active = false;
+  clearInterval(mm.timer);
+  document.getElementById("mmBar").style.display = "none";
+  if (mm.ref) { // remove only my own queue entry
+    mm.ref.onDisconnect().cancel();
+    mm.ref.transaction(q => q && q.host === race.me ? null : q);
+    mm.ref = null;
+  }
+}
+
+function cancelMatch() {
+  stopSearch();
+  if (race.room || race.code) leaveRoom();
+}
+
+async function playOnline() {
+  if (mm.active || race.room || !connectRace()) return;
+  mm.active = true;
+  const run = mm.run = Date.now();
+  const stale = () => !mm.active || mm.run !== run;
+  const bar = document.getElementById("mmBar");
+  const tick = () => {
+    const sec = Math.floor((Date.now() - run) / 1000);
+    document.getElementById("mmText").textContent = "MATCHMAKING " + sec + "s";
+  };
+  tick(); bar.style.display = "block";
+  mm.timer = setInterval(tick, 500);
+  const queue = rtdb.ref("matchmaking/waiting");
+  try {
+    // 1) take whoever is waiting
+    for (let i = 0; i < 3 && !stale(); i++) {
+      let other = null;
+      await queue.transaction(q => {
+        other = q && q.host !== race.me ? q : null;
+        return other ? null : q;
+      });
+      if (!other) break;
+      if (stale()) return;
+      if (await joinRoom(other.code)) return;
+    }
+    if (stale()) return;
+    // 2) nobody waiting: open a room and wait in the queue
+    if (!await createRoom()) return cancelMatch();
+    if (stale()) return leaveRoom();
+    let other = null;
+    await queue.transaction(q => {
+      other = q && q.host !== race.me ? q : null;
+      return other ? null : { host: race.me, code: race.code };
+    });
+    if (stale()) return;
+    if (other) { // someone queued at the same moment
+      leaveRoom();
+      if (!await joinRoom(other.code)) { stopSearch(); playOnline(); }
+    } else {
+      mm.ref = queue;
+      queue.onDisconnect().remove();
+    }
+  } catch (err) { console.error(err); cancelMatch(); fancyAlert("MATCHMAKING ERROR!"); }
+}
+
+// ===== VOICE CHAT (WebRTC, signalling through the room) =====
+const voice = { pc: null, stream: null, sender: null, ref: null };
+
+async function startVoice() {
+  if (voice.pc || !window.RTCPeerConnection) return;
+  const isHost = race.room.host === race.me;
+  const pc = voice.pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+  const ref = voice.ref = roomRef().child("rtc");
+  const mine = isHost ? "hostIce" : "guestIce", theirs = isHost ? "guestIce" : "hostIce";
+  const early = [];
+  const addIce = c => pc.addIceCandidate(c).catch(console.error);
+  pc.onicecandidate = e => { if (e.candidate && voice.pc === pc) ref.child(mine).push(e.candidate.toJSON()); };
+  pc.ontrack = e => {
+    const audio = document.getElementById("voiceAudio");
+    audio.srcObject = new MediaStream([e.track]);
+    audio.play().catch(() => {});
+  };
+  const listen = () => ref.child(theirs).on("child_added", s => pc.remoteDescription ? addIce(s.val()) : early.push(s.val()));
+  try {
+    if (isHost) {
+      voice.sender = pc.addTransceiver("audio", { direction: "sendrecv" }).sender;
+      if (voice.stream) voice.sender.replaceTrack(voice.stream.getAudioTracks()[0]);
+      await ref.remove();
+      await pc.setLocalDescription(await pc.createOffer());
+      await ref.child("offer").set({ type: "offer", sdp: pc.localDescription.sdp });
+      listen();
+      ref.child("answer").on("value", async s => {
+        if (!s.val() || pc.remoteDescription) return;
+        await pc.setRemoteDescription(s.val());
+        early.splice(0).forEach(addIce);
+      });
+    } else {
+      ref.child("offer").on("value", async s => {
+        if (!s.val() || pc.remoteDescription) return;
+        await pc.setRemoteDescription(s.val());
+        const t = pc.getTransceivers()[0];
+        t.direction = "sendrecv";
+        voice.sender = t.sender;
+        if (voice.stream) await t.sender.replaceTrack(voice.stream.getAudioTracks()[0]);
+        await pc.setLocalDescription(await pc.createAnswer());
+        await ref.child("answer").set({ type: "answer", sdp: pc.localDescription.sdp });
+        listen();
+        early.splice(0).forEach(addIce);
+      });
+    }
+  } catch (err) { console.error(err); }
+}
+
+function setMicLabel() {
+  const btn = document.getElementById("micBtn");
+  btn.textContent = voice.stream ? "MIC ON" : "MIC OFF";
+  btn.classList.toggle("on", !!voice.stream);
+}
+
+function micOff() {
+  if (voice.stream) voice.stream.getTracks().forEach(t => t.stop());
+  voice.stream = null;
+  if (voice.sender && voice.pc && voice.pc.signalingState !== "closed") voice.sender.replaceTrack(null).catch(console.error);
+  setMicLabel();
+}
+
+async function toggleMic() {
+  document.getElementById("micBtn").blur();
+  if (voice.stream) return micOff();
+  try {
+    const code = race.code;
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    if (!code || race.code !== code) return stream.getTracks().forEach(t => t.stop());
+    voice.stream = stream;
+    if (voice.sender) await voice.sender.replaceTrack(stream.getAudioTracks()[0]);
+    setMicLabel();
+  } catch (err) { console.error(err); fancyAlert("MIC BLOCKED!"); }
+}
+
+// Closes the call; the mic stays as chosen while I am still in a room
+function stopVoice(isHost) {
+  if (voice.ref) {
+    voice.ref.off();
+    ["offer", "answer", "hostIce", "guestIce"].forEach(k => voice.ref.child(k).off());
+    if (isHost) voice.ref.remove().catch(console.error);
+  }
+  if (voice.pc) voice.pc.close();
+  voice.pc = voice.sender = voice.ref = null;
+  document.getElementById("voiceAudio").srcObject = null;
+  if (!race.room || !race.room.players || !race.room.players[race.me]) micOff();
+}
+
+// ===== FRIENDS (stored in Firestore, so offline players get requests too) =====
+let incoming = [], friends = [];
+const pairId = (a, b) => [a, b].sort().join("__");
+
+function startFriends() {
+  db.collection("friendRequests").where("to", "==", currentUser).onSnapshot(snap => {
+    incoming = snap.docs.map(d => d.data().from);
+    renderFriends();
+  }, friendError);
+  db.collection("friends").where("users", "array-contains", currentUser).onSnapshot(snap => {
+    friends = snap.docs.map(d => d.data().users.find(u => u !== currentUser));
+    renderFriends();
+  }, friendError);
+}
+
+function friendError(err) { console.error(err); fancyAlert("FRIENDS ERROR!"); }
+
+function renderFriends() {
+  document.getElementById("appsBtn").textContent = "APPLICATIONS (" + incoming.length + ")";
+  document.getElementById("appsList").innerHTML = incoming.map((n, i) =>
+    `<div class="fr-row"><span>${escapeHtml(n).toUpperCase()}</span><button class="pixel-btn" onclick="answerRequest(${i}, true)">ACCEPT</button><button class="pixel-btn" onclick="answerRequest(${i}, false)">REJECT</button></div>`
+  ).join("") || "<p>NO REQUESTS</p>";
+  document.getElementById("friendList").innerHTML = friends.map(n =>
+    `<div class="fr-row"><span>${escapeHtml(n).toUpperCase()}</span></div>`).join("") || "<p>NO FRIENDS YET</p>";
+}
+
+async function sendFriendRequest() {
+  const input = document.getElementById("friendInput");
+  const name = input.value.trim().toLowerCase();
+  if (!name || name.includes("/")) return fancyAlert("ENTER A NAME!");
+  if (name === currentUser) return fancyAlert("THAT IS YOU!");
+  if (friends.includes(name)) return fancyAlert("ALREADY FRIENDS!");
+  if (incoming.includes(name)) return fancyAlert("CHECK APPLICATIONS!", "success");
+  try {
+    if (!(await db.collection("users").doc(name).get()).exists) return fancyAlert("PLAYER NOT FOUND!");
+    await db.collection("friendRequests").doc(currentUser + "__" + name).set({ from: currentUser, to: name, time: Date.now() });
+    input.value = "";
+    fancyAlert("REQUEST SENT!", "success");
+  } catch (err) { friendError(err); }
+}
+
+async function answerRequest(i, accept) {
+  const from = incoming[i];
+  const batch = db.batch();
+  if (accept) batch.set(db.collection("friends").doc(pairId(currentUser, from)), { users: [currentUser, from] });
+  batch.delete(db.collection("friendRequests").doc(from + "__" + currentUser));
+  try { await batch.commit(); } catch (err) { friendError(err); }
+}
+
+function toggleFriends() {
+  document.getElementById("friendInput").value = "";
+  document.getElementById("friendsBox").classList.toggle("open");
+}
+
+function toggleApps() {
+  const list = document.getElementById("appsList");
+  list.style.display = list.style.display === "none" ? "block" : "none";
+}
+
 // ===== TWO PLAYERS, ONE KEYBOARD =====
 const duo = { active: false };
 
@@ -1417,143 +1674,5 @@ function duoFrame() {
   }
 }
   </script>
-<script>
-// Friends, online status, invites and 10-player races
-(() => {
-const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-const name = k => decodeURIComponent(k).toUpperCase();
-const panel = el("aside", { id: "friends" }), banner = el("div", { id: "invite" });
-const input = el("input", { placeholder: "Username", ariaLabel: "Friend's username" });
-const list = el("section");
-panel.append("FRIENDS", el("div", {}, input, el("button", { textContent: "ADD", onclick: addFriend })), list);
-document.body.append(panel, banner);
-for (const n of [panel, banner]) for (const t of ["keydown", "touchstart"]) n.addEventListener(t, e => e.stopPropagation());
-
-let friends = {}, online = {}, requests = {}, invites = {};
-const ref = p => rtdb.ref(p);
-const failed = err => { console.error(err); fancyAlert("FRIENDS ERROR! CHECK DATABASE RULES"); };
-
-const wait = setInterval(() => {
-  if (!currentUser || !connectRace()) return;
-  clearInterval(wait);
-  const me = race.me;
-  ref(".info/connected").on("value", s => {
-    if (!s.val()) return;
-    const mine = ref("presence/" + me);
-    mine.onDisconnect().remove(); mine.set(true).catch(failed);
-  });
-  const watch = (path, fn) => ref(path).on("value", s => { fn(s.val() || {}); draw(); }, failed);
-  watch("presence", v => online = v);
-  watch("friends/" + me, v => friends = v);
-  watch("requests/" + me, v => requests = v);
-  watch("invites/" + me, v => invites = v);
-  ref("replies/" + me).on("child_added", s => {
-    fancyAlert(name(s.key) + " is currently busy and cannot accept your invitation.");
-    s.ref.remove();
-  });
-}, 500);
-
-setInterval(() => panel.style.display = currentUser && document.getElementById("mainMenu").style.display === "block" ? "block" : "none", 200);
-
-async function addFriend() {
-  const u = input.value.trim().toLowerCase();
-  if (!u || u === currentUser || !rtdb) return;
-  try {
-    if (!(await db.collection("users").doc(u).get()).exists) return fancyAlert("PLAYER NOT FOUND!");
-    const k = encodeURIComponent(u).replace(/\./g, "%2E");
-    if (friends[k]) return fancyAlert("ALREADY YOUR FRIEND!");
-    await ref(`requests/${k}/${race.me}`).set(true);
-    input.value = "";
-    fancyAlert("FRIEND REQUEST SENT!", "success");
-  } catch (err) { failed(err); }
-}
-
-async function invite(k) {
-  if (race.active) return;
-  if (!race.room) await createRoom();
-  if (!race.code) return;
-  const r = ref(`invites/${k}/${race.me}`);
-  r.onDisconnect().remove();
-  r.set({ code: race.code }).then(() => { fancyAlert("INVITE SENT TO " + name(k), "success"); switchTab("race"); }, failed);
-}
-
-async function accept(k, code) {
-  if (race.active) return fancyAlert("FINISH THE RACE FIRST!");
-  ref(`invites/${race.me}/${k}`).remove();
-  if (race.code === code) return switchTab("race");
-  if (race.code) leaveRoom();
-  switchTab("race");
-  document.getElementById("roomInput").value = code;
-  await joinRoom();
-}
-
-function draw() {
-  list.replaceChildren(...Object.keys(friends).sort((a, b) => !!online[b] - !!online[a]).map(k => {
-    const add = el("button", { textContent: "+", ariaLabel: "Invite " + name(k), disabled: !online[k], onclick: () => invite(k) });
-    return el("div", {}, el("i", { className: online[k] ? "on" : "" }),
-      el("span", {}, name(k), el("br"), online[k] ? "online" : "offline"), add);
-  }));
-  if (!list.children.length) list.textContent = "Add a friend by username.";
-
-  const inv = Object.keys(invites)[0], req = Object.keys(requests)[0];
-  banner.style.display = inv || req ? "block" : "none";
-  if (!inv && !req) return;
-  const yes = inv ? () => accept(inv, invites[inv].code) : () => ref().update({
-    [`friends/${race.me}/${req}`]: true, [`friends/${req}/${race.me}`]: true, [`requests/${race.me}/${req}`]: null }).catch(failed);
-  const no = inv ? () => { ref(`replies/${inv}/${race.me}`).set(true); ref(`invites/${race.me}/${inv}`).remove(); }
-    : () => ref(`requests/${race.me}/${req}`).remove();
-  banner.replaceChildren(name(inv || req) + (inv ? " is inviting you" : " sent you a friend request"), el("br"),
-    el("button", { textContent: "Accept", onclick: yes }), el("button", { textContent: "Reject", onclick: no }));
-}
-})();
-
-// These replace the two-player versions in index.html
-function readOpponent(room) {
-  if (race.oppsFor !== room.startAt) { race.oppsFor = room.startAt; race.opps = {}; }
-  for (const [k, p] of Object.entries(room.players)) {
-    if (k === race.me) continue;
-    const o = race.opps[k];
-    if (!o || o.tick !== p.tick || o.vy !== p.vy || o.alive !== p.alive)
-      race.opps[k] = { ...p, seen: Date.now(), ghostY: o ? o.ghostY : birdY };
-  }
-  for (const k in race.opps) if (!room.players[k]) race.opps[k].alive = false;
-}
-
-function raceFrame() {
-  const wait = race.startAt - serverNow();
-  if (!race.endedAt) while (race.tick < Math.floor(-wait / STEP_MS)) raceTick();
-  for (const p of race.pipes) context.drawImage(p.img, p.x, p.y, p.width, p.height);
-  const opps = Object.values(race.opps || {}), dead = race.deadTick !== null;
-  context.globalAlpha = 0.45; context.font = "8px 'Press Start 2P'"; context.textAlign = "left"; context.fillStyle = "white";
-  opps.forEach((o, i) => {
-    if (!o.alive) return;
-    o.ghostY += (predictY(o) - o.ghostY) * 0.4;
-    const x = birdX - 12 - (i % 3) * 14, skin = skinKeys[o.skin] || "default";
-    context.drawImage(preloadedImages[skin + (isBlinking ? "Closed" : "Open")], x, o.ghostY, birdWidth, birdHeight);
-    context.fillText(o.name.toUpperCase(), x, o.ghostY - 4);
-  });
-  context.globalAlpha = 1;
-  if (!dead) context.drawImage(birdImg, birdX, race.y, birdWidth, birdHeight);
-  if (wait > 0) return raceText(Math.min(3, Math.ceil(wait / 1000)), boardHeight / 3, 60);
-  raceText(Math.floor(race.score), boardHeight / 5, 40);
-
-  const allOut = opps.every(o => !o.alive || Date.now() - o.seen > 10000);
-  if (!race.endedAt && dead && allOut && Date.now() - race.deadAt > 1500) {
-    const rank = 1 + opps.filter(o => o.tick > race.deadTick).length;
-    race.result = rank === 1 ? "YOU WIN!" : `YOU PLACED #${rank} OF ${opps.length + 1}`;
-    race.endedAt = Date.now();
-    if (race.room.host === race.me) roomRef().update({ status: "waiting" });
-  }
-  if (race.endedAt) {
-    showResult(race.result, "");
-    if (Date.now() - race.endedAt > 3000) {
-      race.active = false;
-      document.getElementById("pauseBtn").textContent = "Pause";
-      switchTab("race");
-      fancyAlert(race.result, "success");
-    }
-  } else if (dead) raceText("WATCHING...", boardHeight / 2, 16);
-}
-</script>
 </body>
 </html>
