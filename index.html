@@ -210,7 +210,7 @@
     .pixel-btn:hover { filter: brightness(1.2); }
     #gameOverModal.show { display: block; }
 
-    #scoreboard, #skinsTabContent {
+    #scoreboard, #skinsTabContent, #raceTabContent {
       display: none;
       color: white;
       font-family: 'Press Start 2P', monospace;
@@ -275,6 +275,9 @@
         margin-top: 10px;
     }
 
+    #roomInput { font-family: 'Press Start 2P'; font-size: 10px; width: 260px; box-sizing: border-box; padding: 12px; margin: 20px 0 12px; background: #000; color: white; border: 2px solid #333; text-align: center; }
+    @media (max-width: 420px) { .tabs button { font-size: 8px; margin: 0 3px; padding: 8px; } }
+
     /* SCREEN SHAKE ANIMATION */
     .shake-effect {
       animation: shake 0.3s ease-in-out;
@@ -322,6 +325,7 @@
     <button id="gameTab" class="active">Game</button>
     <button id="scoreboardTab">Scoreboard</button>
     <button id="skinsTab">Skins</button>
+    <button id="raceTab" onclick="switchTab('race')">Race</button>
   </div>
 
   <div id="userDisplay"></div>
@@ -363,6 +367,25 @@
     <button class="pixel-btn" onclick="fancyAlert('MORE SKINS COMING SOON!', 'success')">More Skins Coming Soon!</button>
   </div>
 
+  <div id="raceTabContent">
+    <h3 style="font-size: 14px; color: gold;">ONLINE RACE</h3>
+    <div id="raceJoin">
+      <button class="pixel-btn" onclick="createRoom()">CREATE ROOM</button>
+      <input type="text" id="roomInput" inputmode="numeric" maxlength="4" placeholder="ROOM CODE">
+      <button class="pixel-btn" onclick="joinRoom()">JOIN ROOM</button>
+      <button class="pixel-btn" onclick="startDuo()" style="margin-top: 25px;">2 PLAYERS, 1 KEYBOARD</button>
+      <p style="font-size: 7px;">PLAYER 1: W &nbsp; PLAYER 2: UP ARROW</p>
+    </div>
+    <div id="raceLobby" style="display: none;">
+      <div style="font-size: 10px;">ROOM CODE</div>
+      <div id="roomCode" style="font-size: 24px; color: cyan;"></div>
+      <div id="racePlayers" style="font-size: 9px; text-align: left;"></div>
+      <p id="raceStatus" style="font-size: 8px;"></p>
+      <button class="pixel-btn" id="startRaceBtn" onclick="startRace()">START RACE</button>
+      <button class="pixel-btn" onclick="leaveRoom()" style="margin-top: 12px;">LEAVE ROOM</button>
+    </div>
+  </div>
+
   <div id="gameOverModal">
     <div class="popup">
       <div class="score-label">SCORE</div>
@@ -386,6 +409,7 @@
 
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
   <script>
 const firebaseConfig = {
   apiKey: "AIzaSyBAZs4Lwd-IgdV9y0d41PXMHyW1mll_PVY",
@@ -512,6 +536,7 @@ function selectSkin(skinName, requiredScore) {
         selectedSkin = skinName;
         db.collection("users").doc(currentUser).update({ skin: skinName })
             .catch(err => { console.error(err); fancyAlert("SKIN NOT SAVED!", 'error'); });
+        if (race.room) myRef().update({ skin: skinName });
         refreshSkinUI();
         fancyAlert(skinName.toUpperCase() + " SELECTED!", 'success');
     } else {
@@ -667,6 +692,9 @@ function update() {
   document.getElementById("skin400").src = isBlinking ? preloadedImages["redClosed"].src : preloadedImages["redOpen"].src;
   document.getElementById("skin800").src = isBlinking ? preloadedImages["legClosed"].src : preloadedImages["legOpen"].src;
 
+  if (race.active) { raceFrame(); return; }
+  if (duo.active) { duoFrame(); return; }
+
   if (resumeTimer > 0 || (paused && !gameOver)) {
       context.drawImage(birdImg, bird.x, bird.y, bird.width, bird.height);
       for (let pipe of pipeArray) { context.drawImage(pipe.img, pipe.x, pipe.y, pipe.width, pipe.height); }
@@ -748,6 +776,9 @@ function placePipes() {
 }
 
 function moveBird(e) {
+  if (race.active) { raceFlap(e); return; }
+  if (duo.active) { duoKey(e); return; }
+  if (document.getElementById("raceTabContent").style.display === "block") return;
   if (gameOver || !currentUser || resumeTimer > 0 || isDeadAnimating) return;
   if (e.type === "keydown" && e.code !== "Space" && e.code !== "ArrowUp") return;
   
@@ -897,6 +928,11 @@ async function showScoreboard() {
 }
 
 function switchTab(tab) {
+  if (race.active && tab !== "game") { fancyAlert("FINISH THE RACE FIRST!"); return; }
+  if (duo.active) { duo.active = false; bgm.pause(); restartGame(); }
+  document.getElementById("raceTab").classList.toggle("active", tab === "race");
+  document.getElementById("raceTabContent").style.display = (tab === "race") ? "block" : "none";
+  if (tab === "race") { restartGame(); bgm.pause(); renderLobby(); }
   document.getElementById("gameTab").classList.toggle("active", tab === "game");
   document.getElementById("scoreboardTab").classList.toggle("active", tab === "scoreboard");
   document.getElementById("skinsTab").classList.toggle("active", tab === "skins");
@@ -910,6 +946,7 @@ function switchTab(tab) {
 }
 
 function togglePause() {
+  if (race.active || duo.active) return;
   if (gameOver || waitingForStart || resumeTimer > 0 || isDeadAnimating) return;
   if (!paused) {
       paused = true;
@@ -931,6 +968,337 @@ function shareScore() {
   const text = `${currentUser.toUpperCase()} reached ${Math.floor(score)}!`;
   if (navigator.share) navigator.share({ title: "My Flappy Score", text });
   else fancyAlert("SCORE: " + Math.floor(score), 'success');
+}
+  </script>
+  <script>
+// ===== ONLINE RACE =====
+// Paste your Realtime Database URL between the quotes
+const DATABASE_URL = "https://console.firebase.google.com/project/flappybirdleaderboard-186ad/database/flappybirdleaderboard-186ad-default-rtdb/data/~2F";
+
+const STEP_MS = 1000 / 60; // the race runs at the same speed on every screen
+const race = { active: false, code: null, room: null, me: null, lastStart: 0, offset: 0 };
+let rtdb = null;
+
+const serverNow = () => Date.now() + race.offset;
+const roomRef = () => rtdb.ref("rooms/" + race.code);
+const myRef = () => roomRef().child("players/" + race.me);
+const newPlayer = () => ({ name: currentUser, skin: selectedSkin, y: birdY, score: 0, tick: 0, alive: true });
+const escapeHtml = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function connectRace() {
+  if (!DATABASE_URL) { fancyAlert("ADD DATABASE URL!"); return false; }
+  if (!rtdb) {
+    rtdb = firebase.app().database(DATABASE_URL);
+    rtdb.ref(".info/serverTimeOffset").on("value", s => race.offset = s.val() || 0);
+  }
+  race.me = encodeURIComponent(currentUser).replace(/\./g, "%2E");
+  return true;
+}
+
+async function createRoom() {
+  if (!connectRace()) return;
+  try {
+    race.code = String(Math.floor(1000 + Math.random() * 9000));
+    const res = await roomRef().transaction(room => room ? undefined :
+      { host: race.me, status: "waiting", players: { [race.me]: newPlayer() } });
+    if (!res.committed) { race.code = null; fancyAlert("TRY AGAIN!"); return; }
+    roomRef().onDisconnect().remove();
+    watchRoom();
+  } catch (err) { console.error(err); race.code = null; fancyAlert("ROOM ERROR!"); }
+}
+
+async function joinRoom() {
+  const code = document.getElementById("roomInput").value.trim();
+  if (!/^\d{4}$/.test(code)) { fancyAlert("ENTER 4 DIGITS!"); return; }
+  if (!connectRace()) return;
+  try {
+    race.code = code;
+    const room = (await roomRef().once("value")).val();
+    let problem = !room || !room.players ? "ROOM NOT FOUND!" : room.status !== "waiting" ? "RACE ALREADY ON!" : "";
+    if (!problem) {
+      const res = await roomRef().child("players").transaction(players => {
+        if (!players) return players;
+        if (players[race.me] || Object.keys(players).length >= 2) return;
+        players[race.me] = newPlayer();
+        return players;
+      });
+      if (!res.committed || !res.snapshot.val()) problem = "ROOM IS FULL!";
+    }
+    if (problem) { race.code = null; fancyAlert(problem); return; }
+    myRef().onDisconnect().remove();
+    watchRoom();
+  } catch (err) { console.error(err); race.code = null; fancyAlert("ROOM ERROR!"); }
+}
+
+function watchRoom() {
+  roomRef().on("value", snap => {
+    const room = snap.val();
+    if (!room || !room.host || !room.players || !room.players[room.host]) {
+      leaveRoom();
+      fancyAlert("HOST LEFT THE ROOM!");
+      return;
+    }
+    race.room = room;
+    if (room.status === "playing" && room.startAt !== race.lastStart) beginRace(room);
+    if (race.active) readOpponent(room);
+    renderLobby();
+  });
+}
+
+function leaveRoom() {
+  if (!race.code) return;
+  const ref = roomRef();
+  const isHost = race.room && race.room.host === race.me;
+  ref.off();
+  const target = isHost ? ref : myRef();
+  target.onDisconnect().cancel();
+  target.remove();
+  race.code = race.room = null;
+  race.active = false;
+  bgm.pause();
+  renderLobby();
+}
+
+function renderLobby() {
+  const inRoom = !!race.room;
+  document.getElementById("raceJoin").style.display = inRoom ? "none" : "block";
+  document.getElementById("raceLobby").style.display = inRoom ? "block" : "none";
+  if (!inRoom) return;
+  const players = Object.values(race.room.players);
+  const isHost = race.room.host === race.me;
+  document.getElementById("roomCode").textContent = race.code;
+  document.getElementById("racePlayers").innerHTML = players.map(p => {
+    const skin = skinKeys[p.skin] || "default";
+    return `<div class="lb-row"><img class="lb-skin" data-skin="${skin}" src="${preloadedImages[skin + "Open"].src}" alt=""><span class="lb-name">${escapeHtml(p.name).toUpperCase()}</span></div>`;
+  }).join("");
+  document.getElementById("startRaceBtn").style.display = isHost && players.length === 2 ? "inline-block" : "none";
+  document.getElementById("raceStatus").textContent =
+    players.length < 2 ? "WAITING FOR FRIEND..." : isHost ? "READY!" : "WAITING FOR HOST...";
+}
+
+function startRace() {
+  const update = { status: "playing", seed: Math.floor(Math.random() * 1e9), startAt: serverNow() + 3500 };
+  for (const key in race.room.players) {
+    Object.assign(update, { [`players/${key}/alive`]: true, [`players/${key}/y`]: birdY,
+      [`players/${key}/score`]: 0, [`players/${key}/tick`]: 0 });
+  }
+  roomRef().update(update);
+}
+
+// Both players get the same pipes from the same seed
+function seededRandom(seed) {
+  return function() {
+    let t = seed += 0x6D2B79F5;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function beginRace(room) {
+  restartGame();
+  race.lastStart = room.startAt;
+  Object.assign(race, { active: true, startAt: room.startAt, random: seededRandom(room.seed),
+    tick: 0, y: birdY, vy: 0, flying: false, score: 0, pipes: [],
+    deadTick: null, deadAt: 0, opp: null, ghostY: birdY, endedAt: 0, result: "" });
+  switchTab("game");
+}
+
+function readOpponent(room) {
+  const key = Object.keys(room.players).find(k => k !== race.me);
+  const p = key && room.players[key];
+  if (!p) { // opponent closed the game
+    if (race.opp) race.opp.alive = false;
+    return;
+  }
+  if (!race.opp || race.opp.tick !== p.tick || race.opp.alive !== p.alive) {
+    race.opp = { ...p, seen: Date.now() };
+  }
+}
+
+function raceFlap(e) {
+  if (e.type === "keydown" && e.code !== "Space" && e.code !== "ArrowUp") return;
+  if (race.deadTick !== null || serverNow() < race.startAt) return;
+  race.flying = true;
+  race.vy = -6; sfxWing.currentTime = 0; sfxWing.play();
+  bgm.play();
+}
+
+function raceDie() {
+  race.deadTick = race.tick;
+  race.deadAt = Date.now();
+  sfxHit.play(); sfxDie.play(); bgm.pause();
+  board.classList.add("shake-effect");
+  setTimeout(() => board.classList.remove("shake-effect"), 300);
+  myRef().update({ alive: false, tick: race.tick, score: Math.floor(race.score) });
+}
+
+function raceTick() {
+  race.tick++;
+  if (race.tick % pipeInterval === 0) {
+    const y = -pipeHeight / 4 - race.random() * (pipeHeight / 2);
+    race.pipes.push({ img: topPipeImg, x: pipeX, y: y, width: pipeWidth, height: pipeHeight });
+    race.pipes.push({ img: bottomPipeImg, x: pipeX, y: y + pipeHeight + 160, width: pipeWidth, height: pipeHeight });
+  }
+  const alive = race.deadTick === null;
+  if (race.tick >= 90) race.flying = true; // short hover before gravity starts
+  if (alive && race.flying) {
+    race.vy += gravity;
+    race.y = Math.max(race.y + race.vy, 0);
+  }
+  const me = { x: birdX, y: race.y, width: birdWidth, height: birdHeight };
+  let hit = race.y + birdHeight >= boardHeight - 20;
+  for (const pipe of race.pipes) {
+    pipe.x -= 2;
+    if (alive && !pipe.passed && birdX > pipe.x + pipe.width) { race.score += 0.5; pipe.passed = true; sfxPoint.play(); }
+    if (detectCollision(me, pipe)) hit = true;
+  }
+  race.pipes = race.pipes.filter(p => p.x > -pipeWidth);
+  if (alive && hit) raceDie();
+  else if (alive && race.tick % 6 === 0) myRef().update({ y: Math.round(race.y), tick: race.tick, score: Math.floor(race.score) });
+}
+
+function raceText(text, y, size) {
+  context.font = size + "px 'Press Start 2P'"; context.textAlign = "center";
+  context.fillStyle = "white"; context.strokeStyle = "black"; context.lineWidth = 4;
+  context.strokeText(text, boardWidth / 2, y);
+  context.fillText(text, boardWidth / 2, y);
+}
+
+function raceFrame() {
+  const wait = race.startAt - serverNow();
+  // Ticks follow the shared clock, so both players stay in step
+  if (!race.endedAt) while (race.tick < Math.floor(-wait / STEP_MS)) raceTick();
+
+  for (const p of race.pipes) context.drawImage(p.img, p.x, p.y, p.width, p.height);
+
+  const opp = race.opp;
+  if (opp && opp.alive) {
+    race.ghostY += (opp.y - race.ghostY) * 0.3;
+    const skin = skinKeys[opp.skin] || "default";
+    context.globalAlpha = 0.45;
+    context.drawImage(preloadedImages[skin + (isBlinking ? "Closed" : "Open")], birdX, race.ghostY, birdWidth, birdHeight);
+    context.font = "8px 'Press Start 2P'"; context.textAlign = "left"; context.fillStyle = "white";
+    context.fillText(opp.name.toUpperCase(), birdX, race.ghostY - 4);
+    context.globalAlpha = 1;
+  }
+
+  const dead = race.deadTick !== null;
+  if (!dead) context.drawImage(birdImg, birdX, race.y, birdWidth, birdHeight);
+  else if (Date.now() - race.deadAt < 1500) {
+    race.y = Math.min(race.y + 8, boardHeight - birdHeight);
+    context.save();
+    context.translate(birdX + birdWidth / 2, race.y + birdHeight / 2);
+    context.rotate((Date.now() - race.deadAt) * 0.012);
+    context.drawImage(birdImg, -birdWidth / 2, -birdHeight / 2, birdWidth, birdHeight);
+    context.restore();
+  }
+
+  if (wait > 0) { raceText(Math.min(3, Math.ceil(wait / 1000)), boardHeight / 3, 60); return; }
+  raceText(Math.floor(race.score), boardHeight / 5, 40);
+
+  // An opponent silent for 10s counts as out at their last known tick
+  const oppOut = opp && (!opp.alive || (dead && Date.now() - opp.seen > 10000));
+  if (!race.endedAt && dead && oppOut && Date.now() - race.deadAt > 1500) {
+    race.result = race.deadTick > opp.tick ? "YOU WIN!" : race.deadTick < opp.tick ? "YOU LOSE!" : "DRAW!";
+    race.endedAt = Date.now();
+    if (race.room.host === race.me) roomRef().update({ status: "waiting" });
+  }
+
+  if (race.endedAt) {
+    raceText(race.result, boardHeight / 2, 28);
+    if (Date.now() - race.endedAt > 3000) {
+      race.active = false;
+      switchTab("race");
+      fancyAlert(race.result, race.result === "YOU LOSE!" ? "error" : "success");
+    }
+  } else if (dead) raceText("WATCHING...", boardHeight / 2, 16);
+  else if (opp && !opp.alive) raceText("YOU WIN! KEEP FLYING", boardHeight - 80, 12);
+}
+
+// ===== TWO PLAYERS, ONE KEYBOARD =====
+const duo = { active: false };
+
+function newRound() {
+  const second = selectedSkin === "default" ? "blue" : "default";
+  Object.assign(duo, { startAt: null, tick: 0, passed: 0, pipes: [], endedAt: 0, result: "",
+    birds: [
+      { label: "P1", key: "KeyW", skin: selectedSkin, x: birdX, y: birdY - 40, width: birdWidth, height: birdHeight, vy: 0, flying: false, dead: false },
+      { label: "P2", key: "ArrowUp", skin: second, x: birdX, y: birdY + 40, width: birdWidth, height: birdHeight, vy: 0, flying: false, dead: false }
+    ] });
+}
+
+function startDuo() {
+  if (document.activeElement) document.activeElement.blur();
+  switchTab("game");
+  restartGame();
+  newRound();
+  duo.active = true;
+}
+
+function duoKey(e) {
+  if (e.type !== "keydown" || e.repeat) return;
+  if (duo.endedAt) {
+    if (e.code === "Space" && Date.now() - duo.endedAt > 1000) newRound();
+    return;
+  }
+  const b = duo.birds.find(bird => bird.key === e.code);
+  if (!b) return;
+  if (duo.startAt === null) { duo.startAt = Date.now(); bgm.play(); sfxSwooshing.play(); }
+  b.flying = true;
+  b.vy = -6; sfxWing.currentTime = 0; sfxWing.play();
+}
+
+function duoTick() {
+  duo.tick++;
+  if (duo.tick % pipeInterval === 0) {
+    const y = -pipeHeight / 4 - Math.random() * (pipeHeight / 2);
+    duo.pipes.push({ img: topPipeImg, x: pipeX, y: y, width: pipeWidth, height: pipeHeight });
+    duo.pipes.push({ img: bottomPipeImg, x: pipeX, y: y + pipeHeight + 160, width: pipeWidth, height: pipeHeight });
+  }
+  duo.pipes.forEach(p => {
+    p.x -= 2;
+    if (p.img === topPipeImg && !p.passed && birdX > p.x + p.width) { p.passed = true; duo.passed++; sfxPoint.play(); }
+  });
+  duo.pipes = duo.pipes.filter(p => p.x > -pipeWidth);
+
+  for (const b of duo.birds) {
+    if (duo.tick >= 90) b.flying = true;
+    if (b.flying) { b.vy += gravity; b.y = Math.max(b.y + b.vy, 0); }
+    b.dead = b.y + b.height >= boardHeight - 20 || duo.pipes.some(p => detectCollision(b, p));
+  }
+
+  const [one, two] = duo.birds;
+  if (one.dead || two.dead) {
+    duo.result = one.dead && two.dead ? "DRAW!" : one.dead ? "P2 WINS!" : "P1 WINS!";
+    duo.endedAt = Date.now();
+    sfxHit.play(); sfxDie.play(); bgm.pause();
+    board.classList.add("shake-effect");
+    setTimeout(() => board.classList.remove("shake-effect"), 300);
+  }
+}
+
+function duoFrame() {
+  if (duo.startAt !== null) {
+    const target = Math.floor((Date.now() - duo.startAt) / STEP_MS);
+    while (!duo.endedAt && duo.tick < target) duoTick();
+  }
+  for (const p of duo.pipes) context.drawImage(p.img, p.x, p.y, p.width, p.height);
+  for (const b of duo.birds) {
+    context.drawImage(preloadedImages[skinKeys[b.skin] + (isBlinking ? "Closed" : "Open")], b.x, b.y, b.width, b.height);
+    context.font = "8px 'Press Start 2P'"; context.textAlign = "center"; context.fillStyle = "white";
+    context.fillText(b.label, b.x + b.width / 2, b.y - 4);
+  }
+  if (duo.startAt === null) {
+    raceText("P1: W    P2: UP", boardHeight / 2 + 100, 14);
+    raceText("PRESS TO START", boardHeight / 2 + 130, 14);
+    return;
+  }
+  raceText(duo.passed, boardHeight / 5, 40);
+  if (duo.endedAt) {
+    raceText(duo.result, boardHeight / 2, 28);
+    raceText("SPACE: PLAY AGAIN", boardHeight / 2 + 60, 12);
+  }
 }
   </script>
 </body>
