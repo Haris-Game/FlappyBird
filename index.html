@@ -109,6 +109,7 @@
       margin: 0 5px;
       padding: 8px 12px;
       background: cyan;
+      color: black;
       border: 2px solid black;
       border-radius: 10px;
       cursor: pointer;
@@ -245,7 +246,9 @@
     }
 
     .skin-img { width: 34px; height: 24px; image-rendering: pixelated; }
-    .lb-skin { width: 26px; height: 18px; image-rendering: pixelated; vertical-align: middle; margin-right: 6px; }
+    .lb-row { display: flex; align-items: center; gap: 6px; margin: 12px 0; }
+    .lb-skin { width: 26px; height: 18px; flex-shrink: 0; image-rendering: pixelated; }
+    .lb-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
     .sb-filters {
       display: flex;
@@ -345,18 +348,19 @@
       <img src="OpenEyes.png" class="skin-img" id="skin0">
       <span style="font-size: 8px;">DEFAULT (0+)</span>
     </div>
-    <div class="skin-item" id="item200" onclick="selectSkin('blue', 200)">
+    <div class="skin-item" id="item200" onclick="selectSkin('blue', 100)">
       <img src="BlueOpenEyes.png" class="skin-img" id="skin200">
-      <span style="font-size: 8px;">BLUE (200+)</span>
+      <span style="font-size: 8px;">BLUE (100+)</span>
     </div>
-    <div class="skin-item" id="item400" onclick="selectSkin('red', 400)">
+    <div class="skin-item" id="item400" onclick="selectSkin('red', 200)">
       <img src="RedOpenEyes.png" class="skin-img" id="skin400">
-      <span style="font-size: 8px;">RED (400+)</span>
+      <span style="font-size: 8px;">RED (200+)</span>
     </div>
-    <div class="skin-item" id="item800" onclick="selectSkin('legendary', 800)">
+    <div class="skin-item" id="item800" onclick="selectSkin('legendary', 500)">
       <img src="LegendaryOpenEyes.png" class="skin-img" id="skin800">
-      <span style="font-size: 8px;">MYTHIC (800+)</span>
+      <span style="font-size: 8px;">MYTHIC (500+)</span>
     </div>
+    <button class="pixel-btn" onclick="fancyAlert('MORE SKINS COMING SOON!', 'success')">More Skins Coming Soon!</button>
   </div>
 
   <div id="gameOverModal">
@@ -459,6 +463,18 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEK_MS = 7 * DAY_MS;
 // Skin name -> preloaded image prefix
 const skinKeys = { default: "default", blue: "blue", red: "red", legendary: "leg" };
+// Best score needed for each skin
+const skinScores = { default: 0, blue: 100, red: 200, legendary: 500 };
+
+// Daily and weekly boards reset at 4:00 AM Pakistan time (UTC+5); weekly on Mondays
+const RESET_SHIFT = (5 - 4) * 60 * 60 * 1000;
+function dayStart(now) {
+    return Math.floor((now + RESET_SHIFT) / DAY_MS) * DAY_MS - RESET_SHIFT;
+}
+function weekStart(now) {
+    const monday = 4 * DAY_MS; // 5 Jan 1970 was a Monday
+    return Math.floor((now + RESET_SHIFT - monday) / WEEK_MS) * WEEK_MS + monday - RESET_SHIFT;
+}
 
 function fancyAlert(message, type = 'error') {
     const alertBox = document.getElementById("customAlert");
@@ -494,6 +510,8 @@ function updateBirdSkins(blinking) {
 function selectSkin(skinName, requiredScore) {
     if (highScore >= requiredScore) {
         selectedSkin = skinName;
+        db.collection("users").doc(currentUser).update({ skin: skinName })
+            .catch(err => { console.error(err); fancyAlert("SKIN NOT SAVED!", 'error'); });
         refreshSkinUI();
         fancyAlert(skinName.toUpperCase() + " SELECTED!", 'success');
     } else {
@@ -504,9 +522,9 @@ function selectSkin(skinName, requiredScore) {
 function refreshSkinUI() {
     document.querySelectorAll('.skin-item').forEach(el => el.classList.remove('selected', 'locked'));
     
-    if (highScore < 200) document.getElementById('item200').classList.add('locked');
-    if (highScore < 400) document.getElementById('item400').classList.add('locked');
-    if (highScore < 800) document.getElementById('item800').classList.add('locked');
+    if (highScore < skinScores.blue) document.getElementById('item200').classList.add('locked');
+    if (highScore < skinScores.red) document.getElementById('item400').classList.add('locked');
+    if (highScore < skinScores.legendary) document.getElementById('item800').classList.add('locked');
 
     let activeId = 'item0';
     if (selectedSkin === 'blue') activeId = 'item200';
@@ -561,6 +579,7 @@ async function processAuth() {
         const userData = doc.data();
         userGender = userData.gender || 'male';
         highScore = userData.highScore || 0; 
+        selectedSkin = (highScore >= skinScores[userData.skin]) ? userData.skin : 'default';
         
         refreshSkinUI();
         updateBirdSkins(false);
@@ -634,7 +653,7 @@ function update() {
     context.drawImage(birdImg, -bird.width / 2, -bird.height / 2, bird.width, bird.height);
     context.restore();
 
-    if (elapsed > 3000) {
+    if (elapsed > 1500) {
       isDeadAnimating = false;
       showGameOverUI();
     }
@@ -792,9 +811,9 @@ async function addToScoreboard() {
     const data = existingDoc.exists ? existingDoc.data() : null;
     const now = Date.now();
 
-    // Daily/weekly history: keep only runs from the last 7 days that still beat the new one
+    // Daily/weekly history: keep only runs from this week that still beat the new one
     const recent = ((data && data.recent) || [])
-        .filter(r => r.time >= now - WEEK_MS && r.score > currentSessionScore);
+        .filter(r => r.time >= weekStart(now) && r.score > currentSessionScore);
     recent.push({ score: currentSessionScore, skin: selectedSkin, time: now });
     const update = { name: currentUser, gender: userGender, recent: recent, lastPlayed: now };
 
@@ -807,7 +826,7 @@ async function addToScoreboard() {
         // Older records have no skin saved yet
         if (!data.skin) update.skin = selectedSkin;
         // Keep an older record that is still within this week
-        if (!data.recent && data.timestamp >= now - WEEK_MS && data.score > currentSessionScore) {
+        if (!data.recent && data.timestamp >= weekStart(now) && data.score > currentSessionScore) {
             recent.push({ score: data.score, skin: data.skin || selectedSkin, time: data.timestamp });
         }
     }
@@ -834,8 +853,8 @@ async function showScoreboard() {
   scoreList.innerHTML = "FETCHING...";
   let now = Date.now();
   let startTime = 0;
-  if (currentFilter === 'daily') startTime = now - DAY_MS;
-  else if (currentFilter === 'weekly') startTime = now - WEEK_MS;
+  if (currentFilter === 'daily') startTime = dayStart(now);
+  else if (currentFilter === 'weekly') startTime = weekStart(now);
   const filter = currentFilter;
 
   try {
@@ -870,7 +889,7 @@ async function showScoreboard() {
             const emoji = (d.gender === 'female') ? "👩" : "👨";
             const skin = skinKeys[d.skin] || "default";
             const birdSrc = preloadedImages[skin + "Open"].src;
-            html += `<p>${rank++}. ${emoji} ${d.name.toUpperCase()}: <img class="lb-skin" data-skin="${skin}" src="${birdSrc}" alt="">${d.score}</p>`;
+            html += `<div class="lb-row"><span>${rank++}.</span><img class="lb-skin" data-skin="${skin}" src="${birdSrc}" alt=""><span class="lb-name">${emoji} ${d.name.toUpperCase()}</span><span>${d.score}</span></div>`;
         });
     }
     scoreList.innerHTML = html;
