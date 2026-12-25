@@ -13,9 +13,8 @@
       font-family: 'Press Start 2P', monospace;
       margin: 0;
       overflow: hidden;
-      background: #70c5ce url("flappybirdbg.png") repeat-x center bottom fixed;
-      background-size: auto 100%;
-      min-height: 100vh;
+      background: #000 url("BackGround.jpg") no-repeat center center fixed;
+      background-size: cover;
       text-align: center;
       color: white;
     }
@@ -194,7 +193,10 @@
     #resultText { font-size: 28px; color: gold; text-shadow: 3px 3px #000; }
     #resultHint { font-size: 10px; margin-top: 25px; text-shadow: 2px 2px #000; }
 
-    #mainMenu { display: none; position: fixed; inset: 0; }
+    #mainMenu { display: none; position: fixed; inset: 0; background: #70c5ce url("flappybirdbg.png") repeat-x center bottom; background-size: auto 100%; }
+    .tabs { display: none !important; }
+    #backBtn { display: none; position: fixed; top: 20px; left: max(16px, calc(50% - 170px)); z-index: 11; width: auto; padding: 8px 10px; }
+    #backBtn.on-canvas { top: 80px; }
     .lb-skin.menu-bird { position: absolute; top: 50%; left: 50%; width: 119px; height: 84px; transform: translate(-50%, -80%); }
     .menu-buttons { position: absolute; bottom: 75px; left: 50%; transform: translateX(-50%); width: min(92%, 380px); display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
     .menu-buttons .pixel-btn { width: 100%; padding: 16px 4px; }
@@ -353,6 +355,7 @@
   </div>
 
   <div id="userDisplay"></div>
+  <button class="pixel-btn" id="backBtn" onclick="switchTab('menu')">MENU</button>
 
   <div id="mainMenu">
     <img class="lb-skin menu-bird" id="menuBird" data-skin="default" src="OpenEyes.png" alt="Your bird">
@@ -813,6 +816,7 @@ function placePipes() {
 }
 
 function moveBird(e) {
+  if (e.target && e.target.id === "backBtn") return;
   if (race.active) { raceFlap(e); return; }
   if (duo.active) { duoKey(e); return; }
   if (document.getElementById("board").style.display === "none") return;
@@ -954,10 +958,9 @@ async function showScoreboard() {
     if (!entries.length) { html = "<p style='text-align:center'>NO SCORES YET</p>"; } 
     else {
         entries.forEach(d => {
-            const emoji = (d.gender === 'female') ? "👩" : "👨";
             const skin = skinKeys[d.skin] || "default";
             const birdSrc = preloadedImages[skin + "Open"].src;
-            html += `<div class="lb-row"><span>${rank++}.</span><img class="lb-skin" data-skin="${skin}" src="${birdSrc}" alt=""><span class="lb-name">${emoji} ${d.name.toUpperCase()}</span><span>${d.score}</span></div>`;
+            html += `<div class="lb-row"><span>${rank++}.</span><img class="lb-skin" data-skin="${skin}" src="${birdSrc}" alt=""><span class="lb-name">${d.name.toUpperCase()}</span><span>${d.score}</span></div>`;
         });
     }
     scoreList.innerHTML = html;
@@ -970,7 +973,9 @@ function switchTab(tab) {
   hideResult();
   const onMenu = tab === "menu";
   document.getElementById("mainMenu").style.display = onMenu ? "block" : "none";
-  document.querySelector(".tabs").style.display = onMenu ? "none" : "flex";
+  const backBtn = document.getElementById("backBtn");
+  backBtn.style.display = onMenu ? "none" : "block";
+  backBtn.classList.toggle("on-canvas", tab === "game");
   if (onMenu) {
     restartGame(); paused = false; bgm.pause();
     document.getElementById("pauseBtn").textContent = "Pause";
