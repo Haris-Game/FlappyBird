@@ -176,6 +176,28 @@
       text-align: center;
     }
 
+    /* Blurred death / result screens (below the top tabs) */
+    #gameOverModal, #resultScreen {
+      display: none;
+      position: fixed;
+      top: 0; left: 0; width: 100%; height: 100%;
+      transform: none;
+      z-index: 9;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.3);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+    }
+    #resultText { font-size: 28px; color: gold; text-shadow: 3px 3px #000; }
+    #resultHint { font-size: 10px; margin-top: 25px; text-shadow: 2px 2px #000; }
+
+    #mainMenu { display: none; position: fixed; inset: 0; }
+    .lb-skin.menu-bird { position: absolute; top: 50%; left: 50%; width: 119px; height: 84px; transform: translate(-50%, -80%); }
+    .menu-buttons { position: absolute; bottom: 75px; left: 50%; transform: translateX(-50%); width: min(92%, 380px); display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .menu-buttons .pixel-btn { width: 100%; padding: 16px 4px; }
+
     .popup {
       display: inline-block;
       background-color: #f5deb3;
@@ -208,7 +230,7 @@
     }
 
     .pixel-btn:hover { filter: brightness(1.2); }
-    #gameOverModal.show { display: block; }
+    #gameOverModal.show, #resultScreen.show { display: flex; }
 
     #scoreboard, #skinsTabContent, #raceTabContent {
       display: none;
@@ -322,6 +344,7 @@
   </div>
 
   <div class="tabs">
+    <button id="menuTab" onclick="switchTab('menu')">Menu</button>
     <button id="gameTab" class="active">Game</button>
     <button id="scoreboardTab">Scoreboard</button>
     <button id="skinsTab">Skins</button>
@@ -329,6 +352,18 @@
   </div>
 
   <div id="userDisplay"></div>
+
+  <div id="mainMenu">
+    <img class="lb-skin menu-bird" id="menuBird" data-skin="default" src="OpenEyes.png" alt="Your bird">
+    <div class="menu-buttons">
+      <button class="pixel-btn" onclick="restartGame(); switchTab('game')">SINGLE PLAYER</button>
+      <button class="pixel-btn" onclick="switchTab('race')">MULTIPLAYER</button>
+      <button class="pixel-btn" onclick="switchTab('skins')">SKINS</button>
+      <button class="pixel-btn" onclick="switchTab('scoreboard')">LEADERBOARD</button>
+    </div>
+  </div>
+
+  <div id="resultScreen"><div id="resultText"></div><div id="resultHint"></div></div>
 
   <canvas id="board"></canvas>
 
@@ -382,7 +417,7 @@
       <div id="racePlayers" style="font-size: 9px; text-align: left;"></div>
       <p id="raceStatus" style="font-size: 8px;"></p>
       <button class="pixel-btn" id="startRaceBtn" onclick="startRace()">START RACE</button>
-      <button class="pixel-btn" onclick="leaveRoom()" style="margin-top: 12px;">LEAVE ROOM</button>
+      <button class="pixel-btn" onclick="quitRace()" style="margin-top: 12px;">LEAVE ROOM</button>
     </div>
   </div>
 
@@ -614,6 +649,7 @@ async function processAuth() {
         displayElem.innerHTML = `<span class="user-emoji">${displayEmoji}</span><span>${u.toUpperCase()}</span>`;
         displayElem.style.visibility = "visible";
         document.getElementById("authContainer").style.display = "none";
+        switchTab("menu");
         fancyAlert("WELCOME " + u.toUpperCase(), 'success');
       }
     }
@@ -778,7 +814,7 @@ function placePipes() {
 function moveBird(e) {
   if (race.active) { raceFlap(e); return; }
   if (duo.active) { duoKey(e); return; }
-  if (document.getElementById("raceTabContent").style.display === "block") return;
+  if (document.getElementById("board").style.display === "none") return;
   if (gameOver || !currentUser || resumeTimer > 0 || isDeadAnimating) return;
   if (e.type === "keydown" && e.code !== "Space" && e.code !== "ArrowUp") return;
   
@@ -930,6 +966,15 @@ async function showScoreboard() {
 function switchTab(tab) {
   if (race.active && tab !== "game") { fancyAlert("FINISH THE RACE FIRST!"); return; }
   if (duo.active) { duo.active = false; bgm.pause(); restartGame(); }
+  hideResult();
+  const onMenu = tab === "menu";
+  document.getElementById("mainMenu").style.display = onMenu ? "block" : "none";
+  document.querySelector(".tabs").style.display = onMenu ? "none" : "flex";
+  if (onMenu) {
+    restartGame(); paused = false; bgm.pause();
+    document.getElementById("pauseBtn").textContent = "Pause";
+    document.getElementById("menuBird").dataset.skin = skinKeys[selectedSkin];
+  }
   document.getElementById("raceTab").classList.toggle("active", tab === "race");
   document.getElementById("raceTabContent").style.display = (tab === "race") ? "block" : "none";
   if (tab === "race") { restartGame(); bgm.pause(); renderLobby(); }
@@ -945,8 +990,9 @@ function switchTab(tab) {
   if (tab === "game" && gameOver) restartGame();
 }
 
-function togglePause() {
-  if (race.active || duo.active) return;
+function togglePause(e) {
+  if (race.active) { if (e && e.type === "click") quitRace(); return; }
+  if (duo.active) return;
   if (gameOver || waitingForStart || resumeTimer > 0 || isDeadAnimating) return;
   if (!paused) {
       paused = true;
@@ -982,7 +1028,7 @@ let rtdb = null;
 const serverNow = () => Date.now() + race.offset;
 const roomRef = () => rtdb.ref("rooms/" + race.code);
 const myRef = () => roomRef().child("players/" + race.me);
-const newPlayer = () => ({ name: currentUser, skin: selectedSkin, y: birdY, score: 0, tick: 0, alive: true });
+const newPlayer = () => ({ name: currentUser, skin: selectedSkin, y: birdY, vy: 0, score: 0, tick: 0, alive: true });
 const escapeHtml = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 function connectRace() {
@@ -1046,17 +1092,27 @@ function watchRoom() {
 }
 
 function leaveRoom() {
-  if (!race.code) return;
-  const ref = roomRef();
-  const isHost = race.room && race.room.host === race.me;
-  ref.off();
-  const target = isHost ? ref : myRef();
-  target.onDisconnect().cancel();
-  target.remove();
+  const wasRacing = race.active;
+  const code = race.code, isHost = race.room && race.room.host === race.me;
   race.code = race.room = null;
   race.active = false;
   bgm.pause();
+  document.getElementById("pauseBtn").textContent = "Pause";
   renderLobby();
+  if (wasRacing) switchTab("race");
+  if (!code) return;
+  try {
+    const ref = rtdb.ref("rooms/" + code);
+    ref.off();
+    const target = isHost ? ref : ref.child("players/" + race.me);
+    target.onDisconnect().cancel();
+    target.remove().catch(console.error);
+  } catch (err) { console.error(err); }
+}
+
+function quitRace() {
+  leaveRoom();
+  switchTab("menu");
 }
 
 function renderLobby() {
@@ -1079,7 +1135,7 @@ function renderLobby() {
 function startRace() {
   const update = { status: "playing", seed: Math.floor(Math.random() * 1e9), startAt: serverNow() + 3500 };
   for (const key in race.room.players) {
-    Object.assign(update, { [`players/${key}/alive`]: true, [`players/${key}/y`]: birdY,
+    Object.assign(update, { [`players/${key}/alive`]: true, [`players/${key}/y`]: birdY, [`players/${key}/vy`]: 0,
       [`players/${key}/score`]: 0, [`players/${key}/tick`]: 0 });
   }
   roomRef().update(update);
@@ -1102,6 +1158,7 @@ function beginRace(room) {
     tick: 0, y: birdY, vy: 0, flying: false, score: 0, pipes: [],
     deadTick: null, deadAt: 0, opp: null, ghostY: birdY, endedAt: 0, result: "" });
   switchTab("game");
+  document.getElementById("pauseBtn").textContent = "LEAVE";
 }
 
 function readOpponent(room) {
@@ -1111,7 +1168,7 @@ function readOpponent(room) {
     if (race.opp) race.opp.alive = false;
     return;
   }
-  if (!race.opp || race.opp.tick !== p.tick || race.opp.alive !== p.alive) {
+  if (!race.opp || race.opp.tick !== p.tick || race.opp.vy !== p.vy || race.opp.alive !== p.alive) {
     race.opp = { ...p, seen: Date.now() };
   }
 }
@@ -1122,6 +1179,7 @@ function raceFlap(e) {
   race.flying = true;
   race.vy = -6; sfxWing.currentTime = 0; sfxWing.play();
   bgm.play();
+  sendPosition();
 }
 
 function raceDie() {
@@ -1131,6 +1189,35 @@ function raceDie() {
   board.classList.add("shake-effect");
   setTimeout(() => board.classList.remove("shake-effect"), 300);
   myRef().update({ alive: false, tick: race.tick, score: Math.floor(race.score) });
+}
+
+function sendPosition() {
+  myRef().update({ y: Math.round(race.y), vy: race.vy, tick: race.tick, score: Math.floor(race.score) });
+}
+
+// Where the friend's bird should be now, based on their last update
+function predictY(opp) {
+  let y = opp.y, vy = opp.vy || 0;
+  if (vy || opp.tick >= 90) {
+    for (let i = Math.min(race.tick - opp.tick, 30); i > 0; i--) { vy += gravity; y += vy; }
+  }
+  return Math.min(Math.max(y, 0), boardHeight - 44);
+}
+
+// Keep playing and sending even if this window is hidden
+setInterval(() => {
+  if (race.active && !race.endedAt && document.hidden) {
+    while (race.tick < Math.floor((serverNow() - race.startAt) / STEP_MS)) raceTick();
+  }
+}, 500);
+
+function showResult(text, hint) {
+  document.getElementById("resultText").textContent = text;
+  document.getElementById("resultHint").textContent = hint;
+  document.getElementById("resultScreen").classList.add("show");
+}
+function hideResult() {
+  document.getElementById("resultScreen").classList.remove("show");
 }
 
 function raceTick() {
@@ -1155,7 +1242,7 @@ function raceTick() {
   }
   race.pipes = race.pipes.filter(p => p.x > -pipeWidth);
   if (alive && hit) raceDie();
-  else if (alive && race.tick % 6 === 0) myRef().update({ y: Math.round(race.y), tick: race.tick, score: Math.floor(race.score) });
+  else if (alive && race.tick % 6 === 0) sendPosition();
 }
 
 function raceText(text, y, size) {
@@ -1174,12 +1261,13 @@ function raceFrame() {
 
   const opp = race.opp;
   if (opp && opp.alive) {
-    race.ghostY += (opp.y - race.ghostY) * 0.3;
+    race.ghostY += (predictY(opp) - race.ghostY) * 0.4;
+    const ghostX = birdX - 28; // a little behind, so it never hides your bird
     const skin = skinKeys[opp.skin] || "default";
     context.globalAlpha = 0.45;
-    context.drawImage(preloadedImages[skin + (isBlinking ? "Closed" : "Open")], birdX, race.ghostY, birdWidth, birdHeight);
+    context.drawImage(preloadedImages[skin + (isBlinking ? "Closed" : "Open")], ghostX, race.ghostY, birdWidth, birdHeight);
     context.font = "8px 'Press Start 2P'"; context.textAlign = "left"; context.fillStyle = "white";
-    context.fillText(opp.name.toUpperCase(), birdX, race.ghostY - 4);
+    context.fillText(opp.name.toUpperCase() + (Date.now() - opp.seen > 1500 && wait < -1500 ? " (NO SIGNAL)" : ""), ghostX, race.ghostY - 4);
     context.globalAlpha = 1;
   }
 
@@ -1206,9 +1294,10 @@ function raceFrame() {
   }
 
   if (race.endedAt) {
-    raceText(race.result, boardHeight / 2, 28);
+    showResult(race.result, "");
     if (Date.now() - race.endedAt > 3000) {
       race.active = false;
+      document.getElementById("pauseBtn").textContent = "Pause";
       switchTab("race");
       fancyAlert(race.result, race.result === "YOU LOSE!" ? "error" : "success");
     }
@@ -1220,6 +1309,7 @@ function raceFrame() {
 const duo = { active: false };
 
 function newRound() {
+  hideResult();
   const second = selectedSkin === "default" ? "blue" : "default";
   Object.assign(duo, { startAt: null, tick: 0, passed: 0, pipes: [], endedAt: 0, result: "",
     birds: [
@@ -1296,8 +1386,7 @@ function duoFrame() {
   }
   raceText(duo.passed, boardHeight / 5, 40);
   if (duo.endedAt) {
-    raceText(duo.result, boardHeight / 2, 28);
-    raceText("SPACE: PLAY AGAIN", boardHeight / 2 + 60, 12);
+    showResult(duo.result, "SPACE: PLAY AGAIN");
   }
 }
   </script>
