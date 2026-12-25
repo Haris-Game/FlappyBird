@@ -245,6 +245,7 @@
     }
 
     .skin-img { width: 34px; height: 24px; image-rendering: pixelated; }
+    .lb-skin { width: 26px; height: 18px; image-rendering: pixelated; vertical-align: middle; margin-right: 6px; }
 
     .sb-filters {
       display: flex;
@@ -454,6 +455,11 @@ let resumeTimer = 0;
 
 let bgm, sfxWing, sfxHit, sfxPoint, sfxSwooshing, sfxDie;
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const WEEK_MS = 7 * DAY_MS;
+// Skin name -> preloaded image prefix
+const skinKeys = { default: "default", blue: "blue", red: "red", legendary: "leg" };
+
 function fancyAlert(message, type = 'error') {
     const alertBox = document.getElementById("customAlert");
     const alertMsg = document.getElementById("alertMessage");
@@ -609,6 +615,12 @@ function update() {
 
   context.clearRect(0, 0, board.width, board.height);
   isBlinking = (Date.now() % 4000) < 200;
+
+  // Blink the birds in the leaderboard
+  document.querySelectorAll('.lb-skin').forEach(img => {
+    const src = preloadedImages[img.dataset.skin + (isBlinking ? "Closed" : "Open")].src;
+    if (img.src !== src) img.src = src;
+  });
 
   if (isDeadAnimating) {
     let elapsed = Date.now() - deathStartTime;
@@ -777,21 +789,30 @@ async function addToScoreboard() {
     }
 
     const existingDoc = await scoreRef.get();
-    if (existingDoc.exists) {
-        const data = existingDoc.data();
-        if (data.score >= currentSessionScore) {
-            fancyAlert("SCORE ALREADY RECORDED!", "success");
-            switchTab("scoreboard");
-            return;
+    const data = existingDoc.exists ? existingDoc.data() : null;
+    const now = Date.now();
+
+    // Daily/weekly history: keep only runs from the last 7 days that still beat the new one
+    const recent = ((data && data.recent) || [])
+        .filter(r => r.time >= now - WEEK_MS && r.score > currentSessionScore);
+    recent.push({ score: currentSessionScore, skin: selectedSkin, time: now });
+    const update = { name: currentUser, gender: userGender, recent: recent, lastPlayed: now };
+
+    // Global record changes only when it is beaten
+    if (!data || currentSessionScore > data.score) {
+        update.score = currentSessionScore;
+        update.skin = selectedSkin;
+        update.timestamp = now;
+    } else {
+        // Older records have no skin saved yet
+        if (!data.skin) update.skin = selectedSkin;
+        // Keep an older record that is still within this week
+        if (!data.recent && data.timestamp >= now - WEEK_MS && data.score > currentSessionScore) {
+            recent.push({ score: data.score, skin: data.skin || selectedSkin, time: data.timestamp });
         }
     }
 
-    await scoreRef.set({
-      name: currentUser,
-      score: currentSessionScore, 
-      gender: userGender,
-      timestamp: Date.now() 
-    }, { merge: true });
+    await scoreRef.set(update, { merge: true });
 
     fancyAlert("SCORE SAVED!", "success");
     switchTab("scoreboard");
@@ -813,25 +834,47 @@ async function showScoreboard() {
   scoreList.innerHTML = "FETCHING...";
   let now = Date.now();
   let startTime = 0;
-  if (currentFilter === 'daily') startTime = now - (24 * 60 * 60 * 1000);
-  else if (currentFilter === 'weekly') startTime = now - (7 * 24 * 60 * 60 * 1000);
+  if (currentFilter === 'daily') startTime = now - DAY_MS;
+  else if (currentFilter === 'weekly') startTime = now - WEEK_MS;
+  const filter = currentFilter;
 
   try {
-    let query = db.collection("scores").orderBy("score", "desc");
-    if (currentFilter !== 'global') { query = query.where("timestamp", ">=", startTime); }
-    const snap = await query.limit(10).get();
+    const scores = db.collection("scores");
+    let entries = [];
+    if (filter === 'global') {
+        const snap = await scores.orderBy("score", "desc").limit(10).get();
+        snap.forEach(doc => entries.push(doc.data()));
+    } else {
+        // "timestamp" covers records saved before this update
+        const snaps = await Promise.all([
+            scores.where("lastPlayed", ">=", startTime).get(),
+            scores.where("timestamp", ">=", startTime).get()
+        ]);
+        const docs = new Map();
+        snaps.forEach(snap => snap.forEach(doc => docs.set(doc.id, doc.data())));
+        docs.forEach(d => {
+            const runs = [...(d.recent || []), { score: d.score, skin: d.skin, time: d.timestamp }]
+                .filter(r => r.time >= startTime)
+                .sort((x, y) => y.score - x.score);
+            if (runs.length) entries.push({ name: d.name, gender: d.gender, score: runs[0].score, skin: runs[0].skin });
+        });
+        entries = entries.sort((x, y) => y.score - x.score).slice(0, 10);
+    }
+    if (filter !== currentFilter) return; // another filter was tapped while loading
+
     let html = "";
     let rank = 1;
-    if (snap.empty) { html = "<p style='text-align:center'>NO SCORES YET</p>"; } 
+    if (!entries.length) { html = "<p style='text-align:center'>NO SCORES YET</p>"; } 
     else {
-        snap.forEach(doc => {
-            const d = doc.data();
+        entries.forEach(d => {
             const emoji = (d.gender === 'female') ? "👩" : "👨";
-            html += `<p>${rank++}. ${emoji} ${d.name.toUpperCase()}: ${d.score}</p>`;
+            const skin = skinKeys[d.skin] || "default";
+            const birdSrc = preloadedImages[skin + "Open"].src;
+            html += `<p>${rank++}. ${emoji} ${d.name.toUpperCase()}: <img class="lb-skin" data-skin="${skin}" src="${birdSrc}" alt="">${d.score}</p>`;
         });
     }
     scoreList.innerHTML = html;
-  } catch (err) { scoreList.innerHTML = "ERROR LOADING."; }
+  } catch (err) { console.error(err); scoreList.innerHTML = "ERROR LOADING."; }
 }
 
 function switchTab(tab) {
